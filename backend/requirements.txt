@@ -1,0 +1,11 @@
+﻿fastapi
+uvicorn
+sqlalchemy
+pydantic[email]
+pyjwt
+passlib[bcrypt]
+bcrypt==4.0.1
+python-dotenv
+pytest
+pytest-cov
+httpx
