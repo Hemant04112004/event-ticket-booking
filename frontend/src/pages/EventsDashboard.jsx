@@ -5,17 +5,21 @@ import { useAuth } from '../context/AuthContext';
 import BookingModal from '../components/BookingModal';
 import AdminEventModal from '../components/AdminEventModal';
 
+const INITIAL_FILTERS = {
+  name: '',
+  venue: '',
+  category: '',
+  min_price: '',
+  max_price: '',
+  min_date: '',
+  max_date: '',
+};
+
 export default function EventsDashboard() {
   const { user } = useAuth();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({
-    name: '',
-    venue: '',
-    category: '',
-    min_price: '',
-    max_price: '',
-  });
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [selectedEventForBooking, setSelectedEventForBooking] = useState(null);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
@@ -26,38 +30,72 @@ export default function EventsDashboard() {
     window.setTimeout(() => setToast(''), 3500);
   };
 
-  const fetchEvents = async () => {
+  const fetchEvents = async (activeFilters = filters) => {
     setLoading(true);
     try {
-      const hasFilters = Object.values(filters).some((value) => value !== '');
-      const response = hasFilters
-        ? await api.get('/events/search', { params: filters })
-        : await api.get('/events');
+      const hasFilters = Object.values(activeFilters).some((value) => value.trim() !== '');
+      if (!hasFilters) {
+        const response = await api.get('/events');
+        setEvents(response.data);
+        return;
+      }
+
+      const params = {};
+      if (activeFilters.name.trim()) params.name = activeFilters.name.trim();
+      if (activeFilters.venue.trim()) params.venue = activeFilters.venue.trim();
+      if (activeFilters.category) params.category = activeFilters.category;
+      if (activeFilters.min_price !== '') params.min_price = Number(activeFilters.min_price);
+      if (activeFilters.max_price !== '') params.max_price = Number(activeFilters.max_price);
+      if (activeFilters.min_date) {
+        params.min_date = new Date(`${activeFilters.min_date}T00:00:00`).toISOString();
+      }
+      if (activeFilters.max_date) {
+        params.max_date = new Date(`${activeFilters.max_date}T23:59:59.999`).toISOString();
+      }
+
+      const response = await api.get('/events/search', { params });
       setEvents(response.data);
     } catch (err) {
       console.error('Failed to load events', err);
+      showToast('Failed to fetch events.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchEvents();
+    let isMounted = true;
+    api.get('/events')
+      .then((response) => {
+        if (isMounted) setEvents(response.data);
+      })
+      .catch((err) => {
+        console.error('Failed to load events', err);
+        if (isMounted) showToast('Failed to fetch events.');
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handleSearch = (event) => {
     event.preventDefault();
-    fetchEvents();
+    fetchEvents(filters);
+  };
+
+  const handleCategoryChange = (e) => {
+    const updatedFilters = { ...filters, category: e.target.value };
+    setFilters(updatedFilters);
+    fetchEvents(updatedFilters);
   };
 
   const handleResetFilters = () => {
-    const emptyFilters = { name: '', venue: '', category: '', min_price: '', max_price: '' };
-    setFilters(emptyFilters);
-    setLoading(true);
-    api.get('/events')
-      .then((response) => setEvents(response.data))
-      .catch((err) => console.error('Failed to reset events', err))
-      .finally(() => setLoading(false));
+    setFilters(INITIAL_FILTERS);
+    fetchEvents(INITIAL_FILTERS);
   };
 
   const handleDeleteEvent = async (eventId) => {
@@ -65,7 +103,7 @@ export default function EventsDashboard() {
     try {
       await api.delete(`/events/${eventId}`);
       showToast('Event deleted.');
-      fetchEvents();
+      fetchEvents(filters);
     } catch (err) {
       alert(err.response?.data?.detail || 'Delete failed.');
     }
@@ -78,7 +116,7 @@ export default function EventsDashboard() {
     try {
       await api.post(`/events/${eventId}/add-seats`, { seats });
       showToast(`Added ${seats} seats!`);
-      fetchEvents();
+      fetchEvents(filters);
     } catch (err) {
       alert(err.response?.data?.detail || 'Failed to add seats.');
     }
@@ -131,7 +169,7 @@ export default function EventsDashboard() {
         />
         <select
           value={filters.category}
-          onChange={(e) => setFilters({ ...filters, category: e.target.value })}
+          onChange={handleCategoryChange}
           className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
         >
           <option value="">All Categories</option>
@@ -152,6 +190,20 @@ export default function EventsDashboard() {
           placeholder="Max Price (₹)"
           value={filters.max_price}
           onChange={(e) => setFilters({ ...filters, max_price: e.target.value })}
+          className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        <input
+          type="date"
+          aria-label="From date"
+          value={filters.min_date}
+          onChange={(e) => setFilters({ ...filters, min_date: e.target.value })}
+          className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        <input
+          type="date"
+          aria-label="To date"
+          value={filters.max_date}
+          onChange={(e) => setFilters({ ...filters, max_date: e.target.value })}
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <div className="flex gap-2">
@@ -176,7 +228,8 @@ export default function EventsDashboard() {
         <p className="py-12 text-center text-slate-500">Loading events...</p>
       ) : events.length === 0 ? (
         <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
-          <p className="font-medium text-slate-600">No upcoming events found.</p>
+          <p className="font-medium text-slate-600">No matching events found.</p>
+          <p className="mt-1 text-sm text-slate-400">Try adjusting or resetting your search filters.</p>
           {user?.isAdmin && (
             <p className="mt-1 text-sm text-slate-400">Click &ldquo;Add Event&rdquo; above to create the first event.</p>
           )}
@@ -184,7 +237,7 @@ export default function EventsDashboard() {
       ) : (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {events.map((event) => {
-            const eventDate = new Date(event.date_time);
+            const eventDate = new Date(`${event.date_time}Z`);
             const isPast = eventDate <= new Date();
             const isSoldOut = event.seats_available <= 0;
             const isDisabled = isPast || isSoldOut;
@@ -277,7 +330,7 @@ export default function EventsDashboard() {
         onClose={() => setSelectedEventForBooking(null)}
         onBooked={() => {
           showToast('Tickets booked successfully!');
-          fetchEvents();
+          fetchEvents(filters);
         }}
       />
       <AdminEventModal
@@ -286,7 +339,7 @@ export default function EventsDashboard() {
         onClose={() => setAdminModalOpen(false)}
         onSaved={() => {
           showToast(editingEvent ? 'Event updated!' : 'Event created!');
-          fetchEvents();
+          fetchEvents(filters);
         }}
       />
     </div>
