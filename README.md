@@ -158,4 +158,4 @@ The warning is a Starlette deprecation notice about using HTTPX with `starlette.
 
 Gemini was used for step-by-step TDD planning, initial test-suite drafts, backend service design, and React/Tailwind scaffolding. GitHub Copilot was used for inline suggestions and implementation refinements in VS Code. Generated code and test suggestions were reviewed and verified against the project tests.
 
-The `prompts/` directory was empty when this README was prepared, so raw AI chat logs are not included in this submission.
+While commiting the code i also has some issues so i used github copilot but i am not able to export the AI conversation (still i upload the full AI conversation in prompts)
